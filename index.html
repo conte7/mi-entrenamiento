@@ -685,11 +685,13 @@ function renderAnalisis(){
 
 
 // ---------- REST TIMER ----------
-let restInt=null,restLeft=0,restTotal=0;const RING=653;const ov=document.getElementById("restOverlay");
-function startRest(sec,label){clearInterval(restInt);restLeft=sec;restTotal=sec;document.getElementById("restLabel").textContent="Descanso · "+label;ov.classList.add("show");drawRest();restInt=setInterval(()=>{restLeft--;if(restLeft<=0){beep();stopRest();return}drawRest()},1000)}
+let restInt=null,restLeft=0,restTotal=0,restEndAt=0,restBeeped=false;const RING=653;const ov=document.getElementById("restOverlay");
+function startRest(sec,label){clearInterval(restInt);restTotal=sec;restLeft=sec;restEndAt=Date.now()+sec*1000;restBeeped=false;document.getElementById("restLabel").textContent="Descanso · "+label;ov.classList.add("show");tickRest();restInt=setInterval(tickRest,250)}
+function tickRest(){restLeft=Math.max(0,Math.round((restEndAt-Date.now())/1000));drawRest();if(restLeft<=0){if(!restBeeped){restBeeped=true;beep()}stopRest()}}
 function drawRest(){const m=Math.floor(restLeft/60),s=restLeft%60;document.getElementById("restTime").textContent=m+":"+String(s).padStart(2,"0");const f=restTotal>0?restLeft/restTotal:0;document.getElementById("ring").style.strokeDashoffset=RING*(1-f)}
-function addRest(x){restLeft+=x;restTotal+=x;drawRest()}
-function stopRest(){clearInterval(restInt);ov.classList.remove("show")}
+function addRest(x){restTotal+=x;restEndAt+=x*1000;tickRest()}
+function stopRest(){clearInterval(restInt);restInt=null;ov.classList.remove("show")}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&restInt)tickRest()});
 function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;o.type="sine";g.gain.setValueAtTime(.3,a.currentTime);o.start();g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.5);o.stop(a.currentTime+.5)}catch(e){}}
 
 // ---------- CARDIO TIMER ----------
