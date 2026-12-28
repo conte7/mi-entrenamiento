@@ -253,6 +253,7 @@ function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth
 function baseName(s){return String(s).replace(/\s*\((?:SS[^)]*|circuito[^)]*)\)\s*$/i,"").trim()}
 function slug(s){return baseName(s).replace(/\s+/g,"_")}
 function cell(exName,s,f){return "c|"+currentBlock+"|"+slug(exName)+"|"+s+"|"+f}
+function lastWeightFor(exName){try{const base=baseName(exName).toLowerCase();let best=null;(store.log||[]).forEach(r=>{if(!r||r.w===undefined||r.w===null||String(r.w).trim()==="")return;const rb=baseName(String(r.ex||"")).toLowerCase();if(rb!==base)return;if(!best||String(r.date||"")>=String(best.date||""))best=r;});return best?String(best.w):"";}catch(e){return "";}}
 function noteKeyFor(exName){return "note|"+currentBlock+"|"+slug(exName)}
 
 let mode="train";
@@ -382,7 +383,8 @@ function renderDay(){
         const row=document.createElement("div");row.className="set-row";
         const wKey=cell(item.n,si,"w"),rKey=cell(item.n,si,"r"),dKey=cell(item.n,si,"d");
         const done=store[dKey]==="1";
-        row.innerHTML='<span class="lbl">'+(si+1)+'</span><input type="number" inputmode="decimal" placeholder="kg" value="'+(store[wKey]||'')+'"><input type="number" inputmode="numeric" placeholder="'+item.reps+'" value="'+(store[rKey]||'')+'"><div class="chk '+(done?'on':'')+'">✓</div>';
+        const wDefault=(store[wKey]!==undefined&&store[wKey]!=='')?store[wKey]:lastWeightFor(item.n);
+        row.innerHTML='<span class="lbl">'+(si+1)+'</span><input type="number" inputmode="decimal" placeholder="kg" value="'+(wDefault||'')+'"><input type="number" inputmode="numeric" placeholder="'+item.reps+'" value="'+(store[rKey]||'')+'"><div class="chk '+(done?'on':'')+'">✓</div>';
         const wIn=row.children[1],rIn=row.children[2],chk=row.children[3];
         wIn.oninput=()=>{store[wKey]=wIn.value;save()};
         rIn.oninput=()=>{store[rKey]=rIn.value;save()};
