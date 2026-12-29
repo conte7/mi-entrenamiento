@@ -247,12 +247,52 @@ function runMigration(force){
   }catch(e){}
 }
 runMigration(false);
+// --- Migración v3: separar celdas por DÍA (antes se compartían entre días con el mismo nombre) ---
+// Convierte c|<bloque>|<slug>|<set>|<campo> (5 partes) -> c|<bloque>|<dia>|<slug>|<set>|<campo> (6 partes)
+// copiando el valor a CADA día del bloque donde ese ejercicio aparece. No borra nada de inmediato.
+function runMigrationPerDay(force){
+  if(!force && store._migratedPerDay===2) return;
+  try{
+    // mapa: por bloque, lista de días y slugs base presentes en cada día
+    const dayExSlugs={}; // bk -> [{dia, slugs:Set}]
+    Object.keys(BLOCKS).forEach(bk=>{
+      dayExSlugs[bk]=[];
+      BLOCKS[bk].plan.forEach(day=>{
+        const slugs=new Set();
+        (day.blocks||[]).forEach(bl=>bl.items.forEach(it=>{slugs.add(slugM(it.n));}));
+        if(slugs.size>0) dayExSlugs[bk].push({dia:day.id,slugs:slugs});
+      });
+    });
+    const snapshot=Object.keys(store);
+    snapshot.forEach(k=>{
+      if(k.indexOf("c|")!==0) return;
+      const p=k.split("|");
+      // solo formato viejo compartido: 5 partes, 2ª parte bloque (b1,b2,...) y campo "d" (check hecho)
+      // Peso ("w") y reps ("r") se quedan compartidos: no se migran a por-día.
+      if(p.length===5 && /^b\d$/.test(p[1]) && p[4]==="d"){
+        const bk=p[1], slug=p[2], set=p[3], campo=p[4];
+        const val=store[k];
+        if(val==="" || val===undefined) return;
+        (dayExSlugs[bk]||[]).forEach(d=>{
+          if(d.slugs.has(slug)){
+            const nk="c|"+bk+"|"+d.dia+"|"+slug+"|"+set+"|"+campo;
+            if(store[nk]===undefined||store[nk]==="") store[nk]=val;
+          }
+        });
+      }
+    });
+    store._migratedPerDay=2; save();
+  }catch(e){}
+}
+runMigrationPerDay(false);
 function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 // clave de celda: compartida por NOMBRE BASE de ejercicio dentro del bloque (igual en todos los días)
 // Normaliza: quita sufijos "(SS-A)", "(SS-B)", "(SS...)" para que el mismo ejercicio comparta datos
 function baseName(s){return String(s).replace(/\s*\((?:SS[^)]*|circuito[^)]*)\)\s*$/i,"").trim()}
 function slug(s){return baseName(s).replace(/\s+/g,"_")}
-function cell(exName,s,f){return "c|"+currentBlock+"|"+slug(exName)+"|"+s+"|"+f}
+// Peso ("w"), reps ("r") y comentarios se COMPARTEN entre días (clave sin día).
+// Solo el check de hecho/no-hecho ("d") es por DÍA, para no marcar un ejercicio en otro día.
+function cell(exName,s,f){return f==="d" ? "c|"+currentBlock+"|"+currentDay+"|"+slug(exName)+"|"+s+"|"+f : "c|"+currentBlock+"|"+slug(exName)+"|"+s+"|"+f}
 function exKey(name){var s=baseName(String(name||"")).toLowerCase();s=s.normalize("NFD").replace(/[\u0300-\u036f]/g,"");s=s.replace(/[^a-z\s]/g," ");s=s.replace(/\b(con|de|del|el|la|los|las|en|al|a|un|una|y|o)\b/g," ");s=s.replace(/\b(mancuernas?|mancuerna|barra|disco|discos|polea|poleas|cuerda|maquina|banco|alterno|alterna|alternas|alternos|sentado|sentada|pie|tumbado|tumbada|inclinado|inclinada|grados|neutro|supino|prono|cerrado|abierto|ancho|estrecho|larga|largo|corta|corto|brazo|brazos|mano|manos|izquierda|derecha|lado|lados|frontal|lateral|multipower|smith|scott)\b/g," ");s=s.replace(/\s+/g," ").trim();return s;}
 function lastWeightFor(exName){try{var k=exKey(exName);if(!k)return"";var max=null;(store.log||[]).forEach(function(r){if(!r||r.w===undefined||r.w===null||String(r.w).trim()==="")return;if(exKey(r.ex)!==k)return;var v=parseFloat(String(r.w).replace(",","."));if(isNaN(v))return;if(max===null||v>max)max=v;});return max===null?"":String(max);}catch(e){return "";}}
 function noteKeyFor(exName){return "note|"+currentBlock+"|"+slug(exName)}
